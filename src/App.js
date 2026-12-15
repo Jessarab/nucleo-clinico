@@ -301,11 +301,14 @@ function LabForm({ pacienteId, onSave, onCancel }) {
 
 // ── Session Form ──────────────────────────────────────────────────
 // InBody en sesiones impares (1, 3, 5...) — desde la primera
-function SessionForm({ pacienteId, num, onSave, onCancel, patient, onUpdatePatient }) {
+export function SessionForm({ pacienteId, num, onSave, onCancel, patient, onUpdatePatient }) {
   const pendingRequest = useRef(null);
   const savingLock = useRef(false);
-  const isInBody = num % 2 !== 0;
-  const [vals, setVals] = useState({ fecha: new Date().toISOString().split("T")[0], num, inbody_realizado: isInBody, evento_adverso: false, malestar_gi: false, ajuste_dosis: false, adherencia: "Buena", dosis_mounjaro: "2.5mg" });
+  const [vals, setVals] = useState({ fecha: new Date().toISOString().split("T")[0], num, tipo_sesion: "", aplicacion_realizada: "", inbody_realizado: false, evento_adverso: false, malestar_gi: false, ajuste_dosis: false, adherencia: "Buena", dosis_mounjaro: "2.5mg" });
+  const isMeasurement = vals.tipo_sesion === "medicion";
+  const isInBody = isMeasurement && vals.inbody_realizado;
+  const hasApplication = vals.aplicacion_realizada === "si";
+  const canSave = vals.tipo_sesion !== "" && vals.aplicacion_realizada !== "";
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setVals((p) => ({ ...p, [k]: v }));
 
@@ -313,22 +316,25 @@ function SessionForm({ pacienteId, num, onSave, onCancel, patient, onUpdatePatie
   const appsRestantes = isPlus ? Math.max(0, (patient?.apps_total || 4) - (patient?.apps_usadas || 0)) : null;
 
   const handleSave = async () => {
-    if (savingLock.current) return;
+    if (savingLock.current || !canSave) return;
     savingLock.current = true;
     setSaving(true);
     try {
-      const payload = { paciente_id: pacienteId, ...vals };
+      const payload = { paciente_id: pacienteId, ...vals, aplicacion_realizada: hasApplication, inbody_realizado: isInBody };
       ["peso_kg", "cintura_cm", "cadera_cm", "inbody_musculo", "inbody_grasa", "inbody_grasa_visceral"].forEach(k => {
         if (payload[k] !== undefined && payload[k] !== "") payload[k] = parseFloat(payload[k]) || null;
         else payload[k] = null;
       });
       payload.inbody_agua = null;
+      if (!isMeasurement) { payload.cintura_cm = null; payload.cadera_cm = null; }
+      if (!isInBody) { payload.inbody_musculo = null; payload.inbody_grasa = null; payload.inbody_grasa_visceral = null; }
+      if (!hasApplication) payload.dosis_mounjaro = null;
       if (!pendingRequest.current) {
         const pack = await currentPackage(pacienteId);
         pendingRequest.current = { id: crypto.randomUUID(), packId: pack?.id || null, payload };
       }
       const pending = pendingRequest.current;
-      const result = await membershipAction(pacienteId, 'sesion', pending.packId, pending.id, pending.payload);
+      const result = await membershipAction(pacienteId, 'registrar_sesion', pending.packId, pending.id, pending.payload);
       pendingRequest.current = null;
       onUpdatePatient && onUpdatePatient(result.paciente);
       onSave(result.sesion);
@@ -341,12 +347,27 @@ function SessionForm({ pacienteId, num, onSave, onCancel, patient, onUpdatePatie
     <div style={S.card}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 14 }}>
         <div style={S.cardTitle}>Sesión #{num}</div>
-        {isInBody && <span style={S.badge(C.accent)}>📊 InBody + mediciones</span>}
-        {!isInBody && <span style={{ fontSize: 12, color: C.muted }}>Solo seguimiento</span>}
       </div>
 
-      {/* Aviso plan Plus */}{isPlus && <PlusBadge />}
-      {isPlus && (
+      <div style={{ ...S.grid(2), marginBottom: 14 }}>
+        <Field label="Tipo de sesión">
+          <select aria-label="Tipo de sesión" style={S.select} value={vals.tipo_sesion} onChange={e => set("tipo_sesion", e.target.value)} disabled={saving || !!pendingRequest.current}>
+            <option value="">Seleccionar</option>
+            <option value="medicion">Medición</option>
+            <option value="seguimiento">Seguimiento</option>
+          </select>
+        </Field>
+        <Field label="¿Se realizó una aplicación?">
+          <select aria-label="¿Se realizó una aplicación?" style={S.select} value={vals.aplicacion_realizada} onChange={e => set("aplicacion_realizada", e.target.value)} disabled={saving || !!pendingRequest.current}>
+            <option value="">Seleccionar</option>
+            <option value="si">Sí</option>
+            <option value="no">No</option>
+          </select>
+        </Field>
+      </div>
+
+      {isPlus && hasApplication && <PlusBadge />}
+      {isPlus && hasApplication && (
         <div style={{ ...S.card, background: appsRestantes === 0 ? C.danger + "18" : appsRestantes === 1 ? C.warn + "18" : C.purple + "11", borderColor: appsRestantes === 0 ? C.danger + "66" : appsRestantes === 1 ? C.warn + "66" : C.purple + "44", marginBottom: 14, padding: "10px 14px" }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: appsRestantes === 0 ? C.danger : appsRestantes === 1 ? C.warn : C.purple }}>
             {appsRestantes === 0 ? "⚠ Plan agotado — renueva antes de registrar otra aplicación" : appsRestantes === 1 ? `⚠ Última aplicación del plan Plus — avisar al paciente` : `💳 Plan Plus · ${appsRestantes} aplicaciones restantes → al guardar quedará ${appsRestantes - 1}`}
@@ -364,27 +385,29 @@ function SessionForm({ pacienteId, num, onSave, onCancel, patient, onUpdatePatie
           </select>
         </Field>
       </div>
-      <div style={{ ...S.grid(2), marginBottom: 14 }}>
+      {hasApplication && <div style={{ ...S.grid(2), marginBottom: 14 }}>
         <Field label="💉 Dosis Mounjaro">
           <select style={{ ...S.select, borderColor: C.accent + "88", color: C.accent, fontWeight: 600 }} value={vals.dosis_mounjaro || "2.5mg"} onChange={(e) => set("dosis_mounjaro", e.target.value)}>
             {["1.5mg (introducción)", "2.5mg", "5mg", "7.5mg", "10mg"].map(o => <option key={o} value={o}>{o}</option>)}
           </select>
         </Field>
-      </div>
+      </div>}
 
-      {/* Solo en sesiones InBody (impares) */}
-      {isInBody && (
+      {isMeasurement && (
         <div style={{ ...S.card, background: C.surface, marginBottom: 14, borderColor: C.accent + "44" }}>
-          <div style={{ fontSize: 12, color: C.accent, fontWeight: 600, marginBottom: 12 }}>📊 InBody + Mediciones antropométricas</div>
+          <div style={{ fontSize: 12, color: C.accent, fontWeight: 600, marginBottom: 12 }}>Mediciones antropométricas</div>
           <div style={{ ...S.grid(2), marginBottom: 12 }}>
             <Field label="Cintura (cm)"><input style={S.input} type="number" step="0.1" value={vals.cintura_cm || ""} onChange={(e) => set("cintura_cm", e.target.value)} /></Field>
             <Field label="Cadera (cm)"><input style={S.input} type="number" step="0.1" value={vals.cadera_cm || ""} onChange={(e) => set("cadera_cm", e.target.value)} /></Field>
           </div>
-          <div style={S.grid(3)}>
+          <label style={{ display: "block", marginBottom: 12 }}>
+            <input type="checkbox" checked={vals.inbody_realizado} onChange={e => set("inbody_realizado", e.target.checked)} /> Se realizó InBody
+          </label>
+          {isInBody && <div style={S.grid(3)}>
             <Field label="MME — Masa Muscular Esq. (kg)"><input style={S.input} type="number" step="0.1" value={vals.inbody_musculo || ""} onChange={(e) => set("inbody_musculo", e.target.value)} /></Field>
             <Field label="Masa Grasa Corporal (kg)"><input style={S.input} type="number" step="0.1" value={vals.inbody_grasa || ""} onChange={(e) => set("inbody_grasa", e.target.value)} /></Field>
             <Field label="Grasa Visceral (nivel)"><input style={S.input} type="number" step="1" min="1" value={vals.inbody_grasa_visceral || ""} onChange={(e) => set("inbody_grasa_visceral", e.target.value)} /></Field>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -415,7 +438,7 @@ function SessionForm({ pacienteId, num, onSave, onCancel, patient, onUpdatePatie
 
       <Field label="Notas de sesión"><textarea style={{ ...S.textarea, marginBottom: 14 }} value={vals.notas || ""} onChange={(e) => set("notas", e.target.value)} /></Field>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button style={S.btn("primary")} onClick={handleSave} disabled={saving}>{saving ? "Guardando..." : "Guardar sesión"}</button>
+        <button style={S.btn("primary")} onClick={handleSave} disabled={saving || !canSave}>{saving ? "Guardando..." : "Guardar sesión"}</button>
         <button style={S.btn("secondary")} onClick={onCancel}>Cancelar</button>
       </div>
     </div>
@@ -492,10 +515,10 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
       .finally(() => setLoading(false));
   }, [patient.id]);
 
-  const lastSesion = sesiones[sesiones.length - 1];
-  const dosisActual = lastSesion?.dosis_mounjaro || null;
-  const semanasEnDosis = dosisActual ? [...sesiones].reverse().findIndex(s => s.dosis_mounjaro !== dosisActual) : 0;
-  const semanasMostrar = semanasEnDosis === -1 ? sesiones.length : semanasEnDosis;
+  const doseSessions = sesiones.filter(s => s.aplicacion_realizada !== false);
+  const dosisActual = doseSessions.at(-1)?.dosis_mounjaro || null;
+  const semanasEnDosis = dosisActual ? [...doseSessions].reverse().findIndex(s => s.dosis_mounjaro !== dosisActual) : 0;
+  const semanasMostrar = semanasEnDosis === -1 ? doseSessions.length : semanasEnDosis;
   const weightVals = sesiones.map(s => parseFloat(s.peso_kg)).filter(Boolean);
   const cinturaVals = sesiones.map(s => parseFloat(s.cintura_cm)).filter(Boolean);
   const lastLab = labs[0];
@@ -590,6 +613,8 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
                 <div>
                   <span style={{ fontWeight: 600, fontSize: 14 }}>Sesión #{s.num}</span>
                   <span style={{ color: C.muted, fontSize: 12, marginLeft: 10 }}>{s.fecha}</span>
+                  {s.tipo_sesion && <span style={{ ...S.badge(C.accent), marginLeft: 8 }}>{s.tipo_sesion === "medicion" ? "Medición" : "Seguimiento"}</span>}
+                  {typeof s.aplicacion_realizada === "boolean" && <span style={{ color: C.muted, fontSize: 12, marginLeft: 8 }}>{s.aplicacion_realizada ? "Con aplicación" : "Sin aplicación"}</span>}
                   {s.inbody_realizado && <span style={{ ...S.badge(C.accent), marginLeft: 8 }}>📊 InBody</span>}
                 </div>
                 <span style={S.badge(s.adherencia === "Muy buena" || s.adherencia === "Buena" ? C.ok : C.warn)}>Adherencia: {s.adherencia}</span>
@@ -600,9 +625,9 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
                 {s.dosis_mounjaro && <div><span style={S.label}>Dosis</span><span style={{ fontWeight: 600, color: C.accent }}>💉 {s.dosis_mounjaro}</span></div>}
               </div>
               {/* InBody + mediciones antropométricas */}
-              {s.inbody_realizado && (
+              {(s.inbody_realizado || s.tipo_sesion === "medicion") && (
                 <div style={{ ...S.card, background: C.surface, marginTop: 10, padding: "12px 14px" }}>
-                  <div style={{ fontSize: 11, color: C.accent, fontWeight: 600, marginBottom: 8 }}>InBody + Mediciones</div>
+                  <div style={{ fontSize: 11, color: C.accent, fontWeight: 600, marginBottom: 8 }}>{s.inbody_realizado ? "InBody + Mediciones" : "Mediciones"}</div>
                   <div style={S.grid(4)}>
                     {s.cintura_cm && <div><span style={S.label}>Cintura</span><span style={{ fontWeight: 600 }}>{s.cintura_cm} cm</span></div>}
                     {s.cadera_cm && <div><span style={S.label}>Cadera</span><span style={{ fontWeight: 600 }}>{s.cadera_cm} cm</span></div>}

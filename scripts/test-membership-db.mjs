@@ -115,9 +115,48 @@ try {
   await db.query('UPDATE public.paquetes SET aplicaciones=0 WHERE id=$1', [renewed.id]);
   assert.equal((await operate('sin_membresia', renewed.id)).paciente.plan, 'sin_plan');
 
+  await db.exec(await readFile(new URL('../migrations/20261214_tipo_sesion_aplicacion.sql', import.meta.url), 'utf8'));
+  const { rows: historical } = await db.query('SELECT tipo_sesion, aplicacion_realizada FROM public.sesiones WHERE id=$1', [before.sesion.id]);
+  assert.deepEqual(historical[0], { tipo_sesion: null, aplicacion_realizada: null });
+
+  const individual = await operate('registrar_sesion', null, randomUUID(), {
+    num: 3, tipo_sesion: 'seguimiento', aplicacion_realizada: true,
+  });
+  assert.equal(individual.paquete, null);
+  assert.equal(individual.sesion.aplicacion_realizada, true);
+
+  const visitPack = (await operate('renovar')).paquete.id;
+  await assert.rejects(operate('registrar_sesion', visitPack, randomUUID(), {
+    num: 4, tipo_sesion: 'medicion', aplicacion_realizada: 'false',
+  }), /indica si se realizo/);
+  const visit = await operate('registrar_sesion', visitPack, randomUUID(), {
+    num: 4, tipo_sesion: 'medicion', aplicacion_realizada: false, cintura_cm: 90,
+  });
+  assert.equal(visit.paquete.aplicaciones, 4);
+  assert.equal(visit.sesion.tipo_sesion, 'medicion');
+  assert.equal(visit.sesion.aplicacion_realizada, false);
+  assert.equal(Number(visit.sesion.cintura_cm), 90);
+
+  const chargedData = { num: 5, tipo_sesion: 'seguimiento', aplicacion_realizada: true };
+  const chargedId = randomUUID();
+  const charged = await operate('registrar_sesion', visitPack, chargedId, chargedData);
+  assert.equal(charged.paquete.aplicaciones, 3);
+  assert.deepEqual(await operate('registrar_sesion', visitPack, chargedId, chargedData), charged);
+  assert.equal((await operate('sesion', visitPack, randomUUID(), { num: 6 })).paquete.aplicaciones, 2);
+
+  await db.query('UPDATE public.paquetes SET aplicaciones=0 WHERE id=$1', [visitPack]);
+  await assert.rejects(operate('registrar_sesion', visitPack, randomUUID(), { ...chargedData, num: 7 }), /Renueva la membresia/);
+  assert.equal((await operate('registrar_sesion', visitPack, randomUUID(), {
+    num: 7, tipo_sesion: 'seguimiento', aplicacion_realizada: false,
+  })).paquete.aplicaciones, 0);
+  const { rows: debits } = await db.query("SELECT sesion_id FROM public.movimientos_membresia WHERE paquete_id=$1 AND tipo='aplicacion'", [visitPack]);
+  assert.equal(debits.length, 2);
+  assert.ok(debits.some(move => move.sesion_id === charged.sesion.id));
+  assert.ok(debits.every(move => move.sesion_id !== visit.sesion.id));
+
   await db.exec('CREATE OR REPLACE FUNCTION public.es_admin_clinico() RETURNS boolean LANGUAGE sql AS $$ SELECT false $$');
   await assert.rejects(operate('sin_membresia'), /Acceso no autorizado/);
-  console.log('PASS: cancelación, saldo desactualizado, historial, reintento, cliente anterior, renovación y permisos');
+  console.log('PASS: cancelación, permisos, tipos de sesión, aplicaciones, saldo agotado y compatibilidad');
 } finally {
   await db.close();
 }

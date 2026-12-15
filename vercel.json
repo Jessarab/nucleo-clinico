@@ -4,7 +4,8 @@
   "outputDirectory": "build",
   "git": {
     "deploymentEnabled": {
-      "fix/cancelar-membresia-con-saldo": false
+      "fix/cancelar-membresia-con-saldo": false,
+      "feat/tipo-sesion-aplicacion": false
     }
   }
 }
