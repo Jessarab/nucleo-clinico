@@ -8,7 +8,8 @@
       "feat/tipo-sesion-aplicacion": false,
       "feat/correcciones-sesiones": false,
       "feat/anular-sesiones": false,
-      "design/expediente-marfil": false
+      "design/expediente-marfil": false,
+      "design/logo-en-menu": false
     }
   }
 }
