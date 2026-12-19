@@ -54,7 +54,7 @@ const S = {
   logoSub: { fontSize: 11, marginTop: 4 },
   navItem: (active) => ({ display: "flex", alignItems: "center", padding: "10px 20px", cursor: "pointer", background: active ? C.accentDim : "transparent", borderLeft: `3px solid ${active ? C.lightWater : "transparent"}`, color: C.bg, fontSize: 13.5, fontWeight: active ? 700 : 500 }),
   main: { flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" },
-  topbar: { padding: "16px 28px", borderBottom: `1px solid ${C.border}`, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: C.surface },
+  topbar: { padding: "16px 28px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: C.surface },
   pageTitle: { fontSize: 17, fontWeight: 600, color: C.text },
   content: { flex: 1, overflowY: "auto", padding: "24px 28px" },
   card: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, padding: 24, marginBottom: 20, boxShadow: "0 4px 18px #0F5E6106" },
@@ -553,9 +553,9 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 20, borderBottom: `1px solid ${C.border}` }}>
+      <div className="nucleo-expediente-tabs">
         {["resumen", "evaluaciones", "membresía", "sesiones", "laboratorios", "perfil"].map(t => (
-          <button key={t} onClick={() => { if (t === tab || confirmLeaveEvaluation()) setTab(t); }} style={{ background: "none", border: "none", borderBottom: `2px solid ${tab === t ? C.accent : "transparent"}`, color: tab === t ? C.accent : C.muted, padding: "8px 16px", cursor: "pointer", fontWeight: tab === t ? 600 : 400, fontSize: 13, textTransform: "capitalize" }}>{t}</button>
+          <button key={t} aria-pressed={tab === t} onClick={() => { if (t === tab || confirmLeaveEvaluation()) setTab(t); }}>{t}</button>
         ))}
       </div>
 
@@ -659,7 +659,7 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
               </div>
               {/* InBody + mediciones antropométricas */}
               {(s.inbody_realizado || s.tipo_sesion === "medicion") && (
-                <div style={{ ...S.card, background: C.surface, marginTop: 10, padding: "12px 14px" }}>
+                <div className="nucleo-visit-measurements">
                   <div style={{ fontSize: 11, color: C.accent, fontWeight: 600, marginBottom: 8 }}>{s.inbody_realizado ? "InBody + Mediciones" : "Mediciones"}</div>
                   <div style={S.grid(4)}>
                     {s.cintura_cm && <div><span style={S.label}>Cintura</span><span style={{ fontWeight: 600 }}>{s.cintura_cm} cm</span></div>}
