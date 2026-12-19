@@ -7,6 +7,7 @@ import { useState, useEffect, useRef } from "react";
 
 // ── SUPABASE CONFIG ───────────────────────────────────────────────
 import { supabase, SUPABASE_URL, SUPABASE_KEY } from "./authClient";
+import { SessionCorrection, SessionCorrectionHistory } from "./SessionCorrection";
 
 async function sb(method, table, body, query = "") {
   const { data: { session } } = await supabase.auth.getSession();
@@ -504,12 +505,14 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
   const [sesiones, setSesiones] = useState([]);
   const [labs, setLabs] = useState([]);
   const [addSession, setAddSession] = useState(false);
+  const [editingSession, setEditingSession] = useState(null);
   const [addLab, setAddLab] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const [loading, setLoading] = useState(true);
   const [localPatient, setLocalPatient] = useState(patient);
 
   useEffect(() => {
+    setEditingSession(null);
     Promise.all([db.getSesiones(patient.id), db.getLabs(patient.id)])
       .then(([s, l]) => { setSesiones(s); setLabs(l); })
       .finally(() => setLoading(false));
@@ -605,7 +608,7 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
 
       {!loading && tab === "sesiones" && (
         <div>
-          {!addSession && <button style={{ ...S.btn("primary"), marginBottom: 16 }} onClick={() => setAddSession(true)}>+ Nueva sesión</button>}
+          {!addSession && !editingSession && <button style={{ ...S.btn("primary"), marginBottom: 16 }} onClick={() => setAddSession(true)}>+ Nueva sesión</button>}
           {addSession && <SessionForm pacienteId={patient.id} num={Math.max(0, ...sesiones.map(s => Number(s.num) || 0)) + 1} patient={localPatient} onUpdatePatient={(updated) => { setLocalPatient(updated); onUpdate(updated); }} onSave={(s) => { setSesiones(prev => [...prev, s]); setAddSession(false); }} onCancel={() => setAddSession(false)} />}
           {[...sesiones].reverse().map(s => (
             <div key={s.id} style={S.card}>
@@ -648,6 +651,17 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
                 <div style={{ marginTop: 10 }}><span style={S.badge(C.warn)}>💊 {s.nota_ajuste}</span></div>
               )}
               {s.notas && <div style={{ fontSize: 12, color: C.muted, marginTop: 8, fontStyle: "italic" }}>"{s.notas}"</div>}
+              <div style={{ marginTop: 12 }}>
+                {editingSession?.id === s.id
+                  ? <SessionCorrection session={editingSession} styles={S} onCancel={() => setEditingSession(null)} onSave={result => {
+                    setSesiones(previous => previous.map(session => session.id === result.sesion.id ? result.sesion : session));
+                    handleMembresiaSave(result.paciente);
+                    setEditingSession(null);
+                  }} />
+                  : <button type="button" style={S.btn("secondary")} disabled={addSession || !!editingSession}
+                      onClick={() => setEditingSession(s)}>Corregir sesión</button>}{' '}
+                <SessionCorrectionHistory key={editingSession?.id === s.id ? 'editing' : 'history'} sessionId={s.id} styles={S} />
+              </div>
             </div>
           ))}
         </div>

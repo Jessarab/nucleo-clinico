@@ -12,6 +12,8 @@ try {
   // Minimal schema for the existing RPC, using synthetic records.
   await db.exec(`
     CREATE SCHEMA auth;
+    CREATE ROLE anon;
+    CREATE ROLE authenticated;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '${actor}'::uuid $$;
     CREATE FUNCTION public.es_admin_clinico() RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
     CREATE TABLE public.pacientes (
@@ -154,9 +156,54 @@ try {
   assert.ok(debits.some(move => move.sesion_id === charged.sesion.id));
   assert.ok(debits.every(move => move.sesion_id !== visit.sesion.id));
 
+  await db.exec(await readFile(new URL('../migrations/20261220_corregir_sesiones.sql', import.meta.url), 'utf8'));
+  async function correct(session, changes, id = randomUUID(), reason = 'Corrección ficticia') {
+    const { rows } = await db.query('SELECT public.corregir_sesion($1,$2,$3,$4,$5,$6) AS result', [
+      patient, session.id, id, JSON.stringify(session), JSON.stringify(changes), reason,
+    ]);
+    return rows[0].result;
+  }
+
+  await assert.rejects(correct(visit.sesion, { aplicacion_realizada: true }), /fuera del rango/);
+  await assert.rejects(correct(charged.sesion, { paciente_id: randomUUID() }), /campos no editables/);
+  await assert.rejects(correct(charged.sesion, { notas: 'Cambio' }, randomUUID(), ' '), /motivo/);
+  const correctionId = randomUUID();
+  const changes = { aplicacion_realizada: false, notas: 'Aplicación registrada por error' };
+  const refund = await correct(charged.sesion, changes, correctionId);
+  assert.equal(refund.correccion.ajuste_aplicaciones, 1);
+  assert.equal(refund.correccion.paquete_id, visitPack);
+  assert.equal(refund.correccion.responsable, actor);
+  assert.equal(refund.correccion.anterior.aplicacion_realizada, true);
+  assert.equal(refund.correccion.posterior.aplicacion_realizada, false);
+  assert.equal(refund.paciente.apps_usadas, 3);
+  assert.deepEqual(await correct(charged.sesion, changes, correctionId), refund);
+  await assert.rejects(correct(charged.sesion, { notas: 'Conflicto' }), { code: 'P4091' });
+
+  const debit = await correct(visit.sesion, { aplicacion_realizada: true });
+  assert.equal(debit.correccion.ajuste_aplicaciones, -1);
+  assert.equal(debit.paciente.apps_usadas, 4);
+  const individualCorrection = await correct(individual.sesion, { aplicacion_realizada: false });
+  assert.equal(individualCorrection.correccion.ajuste_aplicaciones, 0);
+
+  await operate('sin_membresia', visitPack, randomUUID(), { aplicaciones: 0, nutricion: 1, fisioterapia: 1 });
+  const replacement = (await operate('renovar')).paquete.id;
+  await assert.rejects(correct(debit.sesion, { aplicacion_realizada: false }), /paquete original está cerrado/);
+  const note = await correct(debit.sesion, { notas: 'Nota corregida', peso_kg: 91 });
+  assert.equal(note.correccion.ajuste_aplicaciones, 0);
+  assert.equal(Number(note.sesion.peso_kg), 91);
+  const { rows: untouched } = await db.query('SELECT aplicaciones FROM public.paquetes WHERE id=$1', [replacement]);
+  assert.equal(untouched[0].aplicaciones, 4);
+  const { rows: permissions } = await db.query(`SELECT
+    has_function_privilege('anon','public.corregir_sesion(uuid,uuid,uuid,jsonb,jsonb,text)','EXECUTE') AS anon_execute,
+    has_table_privilege('authenticated','public.correcciones_sesion','UPDATE') AS direct_update`);
+  assert.deepEqual(permissions[0], { anon_execute: false, direct_update: false });
+
   await db.exec('CREATE OR REPLACE FUNCTION public.es_admin_clinico() RETURNS boolean LANGUAGE sql AS $$ SELECT false $$');
   await assert.rejects(operate('sin_membresia'), /Acceso no autorizado/);
-  console.log('PASS: cancelación, permisos, tipos de sesión, aplicaciones, saldo agotado y compatibilidad');
+  await assert.rejects(correct(note.sesion, { notas: 'No autorizado' }), /Acceso no autorizado/);
+  await db.exec('SET ROLE authenticated');
+  assert.deepEqual((await db.query('SELECT id FROM public.correcciones_sesion')).rows, []);
+  console.log('PASS: cancelación, sesiones, correcciones, historial, ajustes, reintentos y permisos');
 } finally {
   await db.close();
 }
