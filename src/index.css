@@ -27,7 +27,10 @@ select:focus-visible, textarea:focus-visible {
 .nucleo-app { line-height: 1.5; }
 .nucleo-app *, .nucleo-login * { box-sizing: border-box; }
 .nucleo-main { min-width: 0; }
-.nucleo-sidebar { position: sticky; top: 0; height: 100vh; gap: 6px; }
+.nucleo-sidebar { position: sticky; top: 0; height: 100vh; gap: 6px; z-index: 2; }
+.nucleo-sidebar-brand { padding: 0 20px 16px; margin-bottom: 8px; }
+.nucleo-sidebar-brand img { display: block; width: min(100%, 168px); height: auto; margin: 0 auto; }
+.nucleo-sidebar-footer { margin-top: auto; padding: 0 20px; }
 .nucleo-sidebar button:focus-visible { outline-color: #86D3E3 !important; outline-offset: -4px; }
 .nucleo-nav { border: 0; width: 100%; text-align: left; font: inherit; min-height: 48px; }
 .nucleo-topbar { flex-wrap: wrap; gap: 10px; }
@@ -78,10 +81,10 @@ select:focus-visible, textarea:focus-visible {
 .nucleo-app th { color: #0F5E61; }
 @media (max-width: 760px) {
   .nucleo-app { flex-direction: column; }
-  .nucleo-sidebar { position: static; width: 100% !important; height: auto; padding: 16px 0 !important; border-right: 0 !important; border-bottom: 1px solid #BECECA; display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .nucleo-sidebar > :first-child { grid-column: 1 / -1; padding: 0 16px 12px !important; margin: 0 !important; }
-  .nucleo-sidebar > :last-child { grid-column: 1 / -1; padding: 8px 16px 0 !important; }
-  .nucleo-sidebar > :last-child > div { display: none; }
+  .nucleo-sidebar { width: 100% !important; height: auto; padding: 6px 10px !important; display: grid !important; grid-template-columns: minmax(64px, 88px) repeat(3,minmax(0,1fr)); align-items: center; gap: 4px; }
+  .nucleo-sidebar-brand { padding: 0; margin: 0; }
+  .nucleo-sidebar-footer { grid-column: 1 / -1; justify-self: end; padding: 0; margin: 0; }
+  .nucleo-sidebar-footer button { margin-top: 0 !important; }
   .nucleo-nav { padding: 10px 6px !important; justify-content: center; gap: 5px !important; font-size: 12px !important; }
   .nucleo-content { padding: 16px 12px !important; }
   .nucleo-topbar { padding: 14px 16px !important; }

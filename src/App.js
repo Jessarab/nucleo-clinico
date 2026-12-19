@@ -49,9 +49,6 @@ const C = {
 const S = {
   app: { fontFamily: "Montserrat, system-ui, sans-serif", background: C.bg, color: C.text, minHeight: "100vh", display: "flex" },
   sidebar: { width: 220, background: C.accent, color: C.bg, display: "flex", flexDirection: "column", padding: "28px 0 20px", flexShrink: 0 },
-  logo: { padding: "0 20px 24px", borderBottom: "1px solid #F7F4EF40", marginBottom: 14 },
-  logoText: { fontSize: 22, fontWeight: 500, letterSpacing: "0.2em" },
-  logoSub: { fontSize: 11, marginTop: 4 },
   navItem: (active) => ({ display: "flex", alignItems: "center", padding: "10px 20px", cursor: "pointer", background: active ? C.accentDim : "transparent", borderLeft: `3px solid ${active ? C.lightWater : "transparent"}`, color: C.bg, fontSize: 13.5, fontWeight: active ? 700 : 500 }),
   main: { flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" },
   topbar: { padding: "16px 28px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: C.surface },
@@ -941,14 +938,15 @@ export default function App() {
   return (
     <div className="nucleo-app" style={S.app}>
       <aside className="nucleo-sidebar" style={S.sidebar}>
-        <div style={S.logo}><div style={S.logoText}>NÚCLEO</div><div style={S.logoSub}>Centrados en ti.</div></div>
+        <div className="nucleo-sidebar-brand">
+          <img src={`${process.env.PUBLIC_URL}/nucleo-logo-menu.png`} width="500" height="439" alt="Núcleo · Salud metabólica integral" />
+        </div>
         {navItems.map(([key, label]) => (
           <button type="button" className="nucleo-nav" aria-current={view === key ? "page" : undefined} key={key} style={S.navItem(view === key)} onClick={() => { if (!confirmLeaveEvaluation()) return; setView(key); setSelected(null); setAddingPatient(false); }}>
             {label}
           </button>
         ))}
-        <div style={{ marginTop: "auto", padding: "0 20px" }}>
-          <div style={{ fontSize: 11 }}>Salud metabólica integral</div>
+        <div className="nucleo-sidebar-footer">
           <button style={{ ...S.btn("secondary"), width: "100%", marginTop: 8, fontSize: 12 }} onClick={async () => { if (!confirmLeaveEvaluation()) return; setAuth(false); setPatients([]); setSelected(null); setAddingPatient(false); await supabase.auth.signOut({ scope: "local" }); }}>Cerrar sesión</button>
         </div>
       </aside>
