@@ -40,21 +40,21 @@ const db = {
 
 // ── Color tokens ──────────────────────────────────────────────────
 const C = {
-  bg: "#DCE9E7", surface: "#D2E3E1", card: "#E8F0ED", border: "#BECECA",
-  accent: "#0F5E61", accentDim: "#84DAD433", warn: "#87520B",
-  danger: "#B23838", ok: "#0F5E61", text: "#263536", muted: "#566867", label: "#435958",
+  bg: "#F7F4EF", surface: "#F7F4EF", card: "#FCFAF7", border: "#D5DAD7",
+  accent: "#0E5A73", accentDim: "#86D3E333", lightWater: "#86D3E3", warn: "#87520B",
+  danger: "#B23838", ok: "#0E5A73", text: "#263536", muted: "#536465", label: "#435958",
   purple: "#263536", purpleDim: "#CBBFDA40",
 };
 
 const S = {
-  app: { fontFamily: "system-ui, sans-serif", background: C.bg, color: C.text, minHeight: "100vh", display: "flex" },
-  sidebar: { width: 220, background: C.surface, borderRight: `1px solid ${C.border}`, display: "flex", flexDirection: "column", padding: "28px 0 20px", flexShrink: 0 },
-  logo: { padding: "0 20px 28px", borderBottom: `1px solid ${C.border}`, marginBottom: 16 },
-  logoText: { fontSize: 20, fontWeight: 700, color: C.accent, letterSpacing: "-0.5px" },
-  logoSub: { fontSize: 11, color: C.muted, marginTop: 2, letterSpacing: 1 },
-  navItem: (active) => ({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "10px 20px", cursor: "pointer", background: active ? C.accentDim : "transparent", borderLeft: `3px solid ${active ? C.accent : "transparent"}`, color: active ? C.accent : C.label, fontSize: 13.5, fontWeight: active ? 600 : 400, transition: "all 0.15s" }),
+  app: { fontFamily: "Montserrat, system-ui, sans-serif", background: C.bg, color: C.text, minHeight: "100vh", display: "flex" },
+  sidebar: { width: 220, background: C.accent, color: C.bg, display: "flex", flexDirection: "column", padding: "28px 0 20px", flexShrink: 0 },
+  logo: { padding: "0 20px 24px", borderBottom: "1px solid #F7F4EF40", marginBottom: 14 },
+  logoText: { fontSize: 22, fontWeight: 500, letterSpacing: "0.2em" },
+  logoSub: { fontSize: 11, marginTop: 4 },
+  navItem: (active) => ({ display: "flex", alignItems: "center", padding: "10px 20px", cursor: "pointer", background: active ? C.accentDim : "transparent", borderLeft: `3px solid ${active ? C.lightWater : "transparent"}`, color: C.bg, fontSize: 13.5, fontWeight: active ? 700 : 500 }),
   main: { flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" },
-  topbar: { padding: "16px 28px", borderBottom: `1px solid ${C.border}`, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: C.surface },
+  topbar: { padding: "16px 28px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", background: C.surface },
   pageTitle: { fontSize: 17, fontWeight: 600, color: C.text },
   content: { flex: 1, overflowY: "auto", padding: "24px 28px" },
   card: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, padding: 24, marginBottom: 20, boxShadow: "0 4px 18px #0F5E6106" },
@@ -544,7 +544,7 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14, marginBottom: 20 }}>
         <button style={{ ...S.btn("secondary"), padding: "6px 12px" }} onClick={onBack}>← Volver</button>
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>{localPatient.nombre}</div>
+          <h1 className="nucleo-expediente-name">{localPatient.nombre}</h1>
           <div style={{ fontSize: 12, color: C.muted }}>{localPatient.edad} años · {localPatient.sexo === "F" ? "Femenino" : "Masculino"} · Ingreso: {localPatient.fecha_ingreso}</div>
         </div>
         <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -553,9 +553,9 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 20, borderBottom: `1px solid ${C.border}` }}>
+      <div className="nucleo-expediente-tabs">
         {["resumen", "evaluaciones", "membresía", "sesiones", "laboratorios", "perfil"].map(t => (
-          <button key={t} onClick={() => { if (t === tab || confirmLeaveEvaluation()) setTab(t); }} style={{ background: "none", border: "none", borderBottom: `2px solid ${tab === t ? C.accent : "transparent"}`, color: tab === t ? C.accent : C.muted, padding: "8px 16px", cursor: "pointer", fontWeight: tab === t ? 600 : 400, fontSize: 13, textTransform: "capitalize" }}>{t}</button>
+          <button key={t} aria-pressed={tab === t} onClick={() => { if (t === tab || confirmLeaveEvaluation()) setTab(t); }}>{t}</button>
         ))}
       </div>
 
@@ -614,8 +614,12 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
       )}
 
       {!loading && tab === "sesiones" && (
-        <div>
-          {!addSession && !editingSession && !annullingSession && <button style={{ ...S.btn("primary"), marginBottom: 16 }} onClick={() => setAddSession(true)}>+ Nueva sesión</button>}
+        <div className="nucleo-ledger">
+          <section className="nucleo-ledger-main" aria-labelledby="bitacora-title">
+          <div className="nucleo-ledger-heading">
+            <h2 id="bitacora-title">Bitácora de sesiones</h2>
+            {!addSession && !editingSession && !annullingSession && <button style={S.btn("primary")} onClick={() => setAddSession(true)}>+ Nueva sesión</button>}
+          </div>
           {addSession && <SessionForm pacienteId={patient.id} num={Math.max(0, ...sesiones.map(s => Number(s.num) || 0)) + 1} patient={localPatient} onUpdatePatient={(updated) => { setLocalPatient(updated); onUpdate(updated); }} onSave={(s) => { setSesiones(prev => [...prev, s]); setAddSession(false); }} onCancel={() => setAddSession(false)} />}
           <button type="button" style={{ ...S.btn("secondary"), marginBottom: 16, marginLeft: 8 }} aria-expanded={showAnnulments}
             onClick={() => setShowAnnulments(value => !value)}>Historial de anulaciones ({annulledSessions.length})</button>
@@ -632,17 +636,21 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
               <SessionCorrectionHistory sessionId={s.id} styles={S} />
             </details>)}
           </div>}
+          {activeSessions.length === 0 && <p>Sin sesiones activas.</p>}
+          <ol className="nucleo-timeline" aria-label="Sesiones activas">
           {[...activeSessions].reverse().map(({ anulacion, ...s }) => (
-            <div key={s.id} style={S.card}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
+            <li key={s.id} className="nucleo-timeline-entry">
+              <div className="nucleo-visit-heading">
                 <div>
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>Sesión #{s.num}</span>
-                  <span style={{ color: C.muted, fontSize: 12, marginLeft: 10 }}>{s.fecha}</span>
-                  {s.tipo_sesion && <span style={{ ...S.badge(C.accent), marginLeft: 8 }}>{s.tipo_sesion === "medicion" ? "Medición" : "Seguimiento"}</span>}
-                  {typeof s.aplicacion_realizada === "boolean" && <span style={{ color: C.muted, fontSize: 12, marginLeft: 8 }}>{s.aplicacion_realizada ? "Con aplicación" : "Sin aplicación"}</span>}
-                  {s.inbody_realizado && <span style={{ ...S.badge(C.accent), marginLeft: 8 }}>📊 InBody</span>}
+                  {s.fecha && <time dateTime={s.fecha}>{s.fecha}</time>}
+                  <h3>{s.tipo_sesion === "medicion" ? "Medición" : s.tipo_sesion === "seguimiento" ? "Seguimiento" : `Sesión #${s.num}`}</h3>
+                  <p className="nucleo-visit-meta">
+                    {s.tipo_sesion && <span>Sesión #{s.num}</span>}
+                    {typeof s.aplicacion_realizada === "boolean" && <span>{s.aplicacion_realizada ? "Con aplicación" : "Sin aplicación"}</span>}
+                    {s.inbody_realizado && <span>InBody</span>}
+                  </p>
                 </div>
-                <span style={S.badge(s.adherencia === "Muy buena" || s.adherencia === "Buena" ? C.ok : C.warn)}>Adherencia: {s.adherencia}</span>
+                {s.adherencia && <small>Adherencia: {s.adherencia}</small>}
               </div>
               {/* Métricas básicas siempre */}
               <div style={S.grid(3)}>
@@ -651,7 +659,7 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
               </div>
               {/* InBody + mediciones antropométricas */}
               {(s.inbody_realizado || s.tipo_sesion === "medicion") && (
-                <div style={{ ...S.card, background: C.surface, marginTop: 10, padding: "12px 14px" }}>
+                <div className="nucleo-visit-measurements">
                   <div style={{ fontSize: 11, color: C.accent, fontWeight: 600, marginBottom: 8 }}>{s.inbody_realizado ? "InBody + Mediciones" : "Mediciones"}</div>
                   <div style={S.grid(4)}>
                     {s.cintura_cm && <div><span style={S.label}>Cintura</span><span style={{ fontWeight: 600 }}>{s.cintura_cm} cm</span></div>}
@@ -673,7 +681,7 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
                 <div style={{ marginTop: 10 }}><span style={S.badge(C.warn)}>💊 {s.nota_ajuste}</span></div>
               )}
               {s.notas && <div style={{ fontSize: 12, color: C.muted, marginTop: 8, fontStyle: "italic" }}>"{s.notas}"</div>}
-              <div style={{ marginTop: 12 }}>
+              <div className="nucleo-visit-actions">
                 {editingSession?.id === s.id
                   ? <SessionCorrection session={editingSession} styles={S} onCancel={() => setEditingSession(null)} onSave={result => {
                     setSesiones(previous => previous.map(session => session.id === result.sesion.id ? result.sesion : session));
@@ -693,8 +701,18 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
                       onClick={() => setAnnullingSession(s)}>Anular sesión</button>}{' '}
                 <SessionCorrectionHistory key={editingSession?.id === s.id ? 'editing' : 'history'} sessionId={s.id} styles={S} />
               </div>
-            </div>
+            </li>
           ))}
+          </ol>
+          </section>
+          <aside className="nucleo-session-balance" aria-label="Saldo de membresía">
+            {localPatient.plan === "plus" ? <>
+              <h3>Membresía activa</h3>
+              <strong>{Math.max(0, (localPatient.apps_total || 0) - (localPatient.apps_usadas || 0))} de {localPatient.apps_total || 0}</strong>
+              <p>Aplicaciones disponibles</p>
+            </> : <h3>Sin membresía activa</h3>}
+            <button type="button" onClick={() => setTab("membresía")}>Ver membresía</button>
+          </aside>
         </div>
       )}
 
@@ -903,14 +921,14 @@ export default function App() {
   if (!auth) return <Login onLogin={() => setAuth(true)} />;
 
   const navItems = [
-    ["dashboard", "📊", "Dashboard"],
-    ["patients", "👥", "Pacientes"],
-    ["membresias", "💳", "Membresías"],
+    ["dashboard", "Inicio"],
+    ["patients", "Pacientes"],
+    ["membresias", "Membresías"],
   ];
 
   const pageTitle = addingPatient ? "Nuevo Paciente"
-    : selected ? selected.nombre
-    : view === "dashboard" ? "Dashboard"
+    : selected ? "Expediente"
+    : view === "dashboard" ? "Inicio"
     : view === "membresias" ? "Membresías"
     : "Pacientes";
 
@@ -924,13 +942,13 @@ export default function App() {
     <div className="nucleo-app" style={S.app}>
       <aside className="nucleo-sidebar" style={S.sidebar}>
         <div style={S.logo}><div style={S.logoText}>NÚCLEO</div><div style={S.logoSub}>Centrados en ti.</div></div>
-        {navItems.map(([key, icon, label]) => (
-          <button type="button" className="nucleo-nav" aria-current={view === key && !selected && !addingPatient ? "page" : undefined} key={key} style={S.navItem(view === key && !selected && !addingPatient)} onClick={() => { if (!confirmLeaveEvaluation()) return; setView(key); setSelected(null); setAddingPatient(false); }}>
-            <span aria-hidden="true">{icon}</span><span>{label}</span>
+        {navItems.map(([key, label]) => (
+          <button type="button" className="nucleo-nav" aria-current={view === key ? "page" : undefined} key={key} style={S.navItem(view === key)} onClick={() => { if (!confirmLeaveEvaluation()) return; setView(key); setSelected(null); setAddingPatient(false); }}>
+            {label}
           </button>
         ))}
         <div style={{ marginTop: "auto", padding: "0 20px" }}>
-          <div style={{ fontSize: 11, color: C.muted }}>Salud metabólica integral</div>
+          <div style={{ fontSize: 11 }}>Salud metabólica integral</div>
           <button style={{ ...S.btn("secondary"), width: "100%", marginTop: 8, fontSize: 12 }} onClick={async () => { if (!confirmLeaveEvaluation()) return; setAuth(false); setPatients([]); setSelected(null); setAddingPatient(false); await supabase.auth.signOut({ scope: "local" }); }}>Cerrar sesión</button>
         </div>
       </aside>
