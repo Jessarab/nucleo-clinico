@@ -8,6 +8,7 @@ import { useState, useEffect, useRef } from "react";
 // ── SUPABASE CONFIG ───────────────────────────────────────────────
 import { supabase, SUPABASE_URL, SUPABASE_KEY } from "./authClient";
 import { SessionCorrection, SessionCorrectionHistory } from "./SessionCorrection";
+import SessionAnnulment from "./SessionAnnulment";
 
 async function sb(method, table, body, query = "") {
   const { data: { session } } = await supabase.auth.getSession();
@@ -31,7 +32,7 @@ const db = {
   getPacientes: () => sb("GET", "pacientes", null, "?order=nombre.asc"),
   createPaciente: (p) => sb("POST", "pacientes", p),
   updatePaciente: (id, p) => sb("PATCH", "pacientes", p, `?id=eq.${id}`),
-  getSesiones: (pid) => sb("GET", "sesiones", null, `?paciente_id=eq.${pid}&order=num.asc`),
+  getSesiones: (pid) => sb("GET", "sesiones", null, `?select=*,anulacion:anulaciones_sesion(fecha,motivo,responsable,aplicacion_devuelta)&paciente_id=eq.${pid}&order=num.asc`),
   createSesion: (s) => sb("POST", "sesiones", s),
   getLabs: (pid) => sb("GET", "laboratorios", null, `?paciente_id=eq.${pid}&order=fecha.desc`),
   createLab: (l) => sb("POST", "laboratorios", l),
@@ -506,6 +507,8 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
   const [labs, setLabs] = useState([]);
   const [addSession, setAddSession] = useState(false);
   const [editingSession, setEditingSession] = useState(null);
+  const [annullingSession, setAnnullingSession] = useState(null);
+  const [showAnnulments, setShowAnnulments] = useState(false);
   const [addLab, setAddLab] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -513,17 +516,21 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
 
   useEffect(() => {
     setEditingSession(null);
+    setAnnullingSession(null);
+    setShowAnnulments(false);
     Promise.all([db.getSesiones(patient.id), db.getLabs(patient.id)])
       .then(([s, l]) => { setSesiones(s); setLabs(l); })
       .finally(() => setLoading(false));
   }, [patient.id]);
 
-  const doseSessions = sesiones.filter(s => s.aplicacion_realizada !== false);
+  const activeSessions = sesiones.filter(s => !s.anulacion);
+  const annulledSessions = sesiones.filter(s => s.anulacion);
+  const doseSessions = activeSessions.filter(s => s.aplicacion_realizada !== false);
   const dosisActual = doseSessions.at(-1)?.dosis_mounjaro || null;
   const semanasEnDosis = dosisActual ? [...doseSessions].reverse().findIndex(s => s.dosis_mounjaro !== dosisActual) : 0;
   const semanasMostrar = semanasEnDosis === -1 ? doseSessions.length : semanasEnDosis;
-  const weightVals = sesiones.map(s => parseFloat(s.peso_kg)).filter(Boolean);
-  const cinturaVals = sesiones.map(s => parseFloat(s.cintura_cm)).filter(Boolean);
+  const weightVals = activeSessions.map(s => parseFloat(s.peso_kg)).filter(Boolean);
+  const cinturaVals = activeSessions.map(s => parseFloat(s.cintura_cm)).filter(Boolean);
   const lastLab = labs[0];
   const planColor = PLAN_COLORS[localPatient.plan || "sin_plan"];
 
@@ -558,7 +565,7 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
       {!loading && tab === "resumen" && (
         <div>
           <div style={S.grid(5)}>
-            {[["Dosis actual", dosisActual ? dosisActual + " — " + semanasMostrar + " sem" : "—"], ["Sesiones", sesiones.length], ["Último peso", weightVals.length ? `${weightVals[weightVals.length - 1]} kg` : "—"], ["Última cintura", cinturaVals.length ? `${cinturaVals[cinturaVals.length - 1]} cm` : "—"], ["Labs registrados", labs.length]].map(([lbl, val]) => (
+            {[["Dosis actual", dosisActual ? dosisActual + " — " + semanasMostrar + " sem" : "—"], ["Sesiones", activeSessions.length], ["Último peso", weightVals.length ? `${weightVals[weightVals.length - 1]} kg` : "—"], ["Última cintura", cinturaVals.length ? `${cinturaVals[cinturaVals.length - 1]} cm` : "—"], ["Labs registrados", labs.length]].map(([lbl, val]) => (
               <div key={lbl} style={S.statBox}><div style={S.statVal}>{val}</div><div style={S.statLabel}>{lbl}</div></div>
             ))}
           </div>
@@ -608,9 +615,24 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
 
       {!loading && tab === "sesiones" && (
         <div>
-          {!addSession && !editingSession && <button style={{ ...S.btn("primary"), marginBottom: 16 }} onClick={() => setAddSession(true)}>+ Nueva sesión</button>}
+          {!addSession && !editingSession && !annullingSession && <button style={{ ...S.btn("primary"), marginBottom: 16 }} onClick={() => setAddSession(true)}>+ Nueva sesión</button>}
           {addSession && <SessionForm pacienteId={patient.id} num={Math.max(0, ...sesiones.map(s => Number(s.num) || 0)) + 1} patient={localPatient} onUpdatePatient={(updated) => { setLocalPatient(updated); onUpdate(updated); }} onSave={(s) => { setSesiones(prev => [...prev, s]); setAddSession(false); }} onCancel={() => setAddSession(false)} />}
-          {[...sesiones].reverse().map(s => (
+          <button type="button" style={{ ...S.btn("secondary"), marginBottom: 16, marginLeft: 8 }} aria-expanded={showAnnulments}
+            onClick={() => setShowAnnulments(value => !value)}>Historial de anulaciones ({annulledSessions.length})</button>
+          {showAnnulments && <div style={S.card}>
+            <h3>Historial de anulaciones</h3>
+            {annulledSessions.length === 0 && <p>Sin sesiones anuladas.</p>}
+            {[...annulledSessions].reverse().map(s => <details key={s.id} style={S.card}>
+              <summary>Sesión #{s.num} · {s.fecha} · Anulada</summary>
+              <p>{new Date(s.anulacion.fecha).toLocaleString("es-MX")} · {s.anulacion.motivo}</p>
+              <p>Responsable {s.anulacion.responsable}</p>
+              <p>{s.anulacion.aplicacion_devuelta ? "Se devolvió una aplicación." : "Sin devolución de aplicación."}</p>
+              {s.tipo_sesion && <p>{s.tipo_sesion === "medicion" ? "Medición" : "Seguimiento"}{s.aplicacion_realizada ? " · Con aplicación" : " · Sin aplicación"}</p>}
+              {s.notas && <p>{s.notas}</p>}
+              <SessionCorrectionHistory sessionId={s.id} styles={S} />
+            </details>)}
+          </div>}
+          {[...activeSessions].reverse().map(({ anulacion, ...s }) => (
             <div key={s.id} style={S.card}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
                 <div>
@@ -658,8 +680,17 @@ function PatientDetail({ patient, onUpdate, onBack, initialTab = "resumen" }) {
                     handleMembresiaSave(result.paciente);
                     setEditingSession(null);
                   }} />
-                  : <button type="button" style={S.btn("secondary")} disabled={addSession || !!editingSession}
+                  : <button type="button" style={S.btn("secondary")} disabled={addSession || !!editingSession || !!annullingSession}
                       onClick={() => setEditingSession(s)}>Corregir sesión</button>}{' '}
+                {annullingSession?.id === s.id
+                  ? <SessionAnnulment session={annullingSession} styles={S} onCancel={() => setAnnullingSession(null)} onSave={result => {
+                    setSesiones(previous => previous.map(session => session.id === s.id ? { ...session, anulacion: result.anulacion } : session));
+                    handleMembresiaSave(result.paciente);
+                    setAnnullingSession(null);
+                    setShowAnnulments(true);
+                  }} />
+                  : <button type="button" style={S.btn("secondary")} disabled={addSession || !!editingSession || !!annullingSession}
+                      onClick={() => setAnnullingSession(s)}>Anular sesión</button>}{' '}
                 <SessionCorrectionHistory key={editingSession?.id === s.id ? 'editing' : 'history'} sessionId={s.id} styles={S} />
               </div>
             </div>
