@@ -6,7 +6,8 @@
     "deploymentEnabled": {
       "fix/cancelar-membresia-con-saldo": false,
       "feat/tipo-sesion-aplicacion": false,
-      "feat/correcciones-sesiones": false
+      "feat/correcciones-sesiones": false,
+      "feat/anular-sesiones": false
     }
   }
 }

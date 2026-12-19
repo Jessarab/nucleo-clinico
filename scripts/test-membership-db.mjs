@@ -198,12 +198,55 @@ try {
     has_table_privilege('authenticated','public.correcciones_sesion','UPDATE') AS direct_update`);
   assert.deepEqual(permissions[0], { anon_execute: false, direct_update: false });
 
+  await db.exec(await readFile(new URL('../migrations/20261221_anular_sesiones.sql', import.meta.url), 'utf8'));
+  async function annul(session, id = randomUUID(), reason = 'Anulación ficticia') {
+    const { rows } = await db.query('SELECT public.anular_sesion($1,$2,$3,$4,$5) AS result', [
+      patient, session.id, id, JSON.stringify(session), reason,
+    ]);
+    return rows[0].result;
+  }
+
+  const appliedVisit = (await operate('registrar_sesion', replacement, randomUUID(), {
+    num: 8, tipo_sesion: 'seguimiento', aplicacion_realizada: true,
+  })).sesion;
+  const annulId = randomUUID();
+  const annulled = await annul(appliedVisit, annulId);
+  assert.equal(annulled.anulacion.aplicacion_devuelta, true);
+  assert.equal(annulled.anulacion.paquete_id, replacement);
+  assert.equal(annulled.anulacion.motivo, 'Anulación ficticia');
+  assert.equal(annulled.anulacion.responsable, actor);
+  assert.equal(annulled.paciente.apps_usadas, 0);
+  assert.deepEqual(await annul(appliedVisit, annulId), annulled);
+  await assert.rejects(annul(appliedVisit), /ya fue anulada/);
+  await assert.rejects(correct(appliedVisit, { notas: 'Editar después de anular' }), /está anulada/);
+  const { rows: preserved } = await db.query('SELECT num FROM public.sesiones WHERE id=$1', [appliedVisit.id]);
+  assert.equal(preserved[0].num, 8);
+  await assert.rejects(operate('registrar_sesion', replacement, randomUUID(), {
+    num: 8, tipo_sesion: 'seguimiento', aplicacion_realizada: false,
+  }), /ya fue registrada/);
+
+  const closedAnnulment = await annul(note.sesion);
+  assert.equal(closedAnnulment.anulacion.aplicacion_devuelta, false);
+  assert.equal(closedAnnulment.anulacion.paquete_id, visitPack);
+  assert.equal((await annul(individualCorrection.sesion)).anulacion.aplicacion_devuelta, false);
+  const correctedVisit = (await operate('registrar_sesion', replacement, randomUUID(), {
+    num: 9, tipo_sesion: 'seguimiento', aplicacion_realizada: true,
+  })).sesion;
+  const correctedVisitRefund = await correct(correctedVisit, { aplicacion_realizada: false });
+  assert.equal(correctedVisitRefund.correccion.ajuste_aplicaciones, 1);
+  await assert.rejects(annul(correctedVisit), { code: 'P4091' });
+  assert.equal((await annul(correctedVisitRefund.sesion)).anulacion.aplicacion_devuelta, false);
+  const { rows: balances } = await db.query('SELECT aplicaciones FROM public.paquetes WHERE id=$1', [replacement]);
+  assert.equal(balances[0].aplicaciones, 4);
+
   await db.exec('CREATE OR REPLACE FUNCTION public.es_admin_clinico() RETURNS boolean LANGUAGE sql AS $$ SELECT false $$');
   await assert.rejects(operate('sin_membresia'), /Acceso no autorizado/);
   await assert.rejects(correct(note.sesion, { notas: 'No autorizado' }), /Acceso no autorizado/);
+  await assert.rejects(annul(appliedVisit, annulId), /Acceso no autorizado/);
   await db.exec('SET ROLE authenticated');
   assert.deepEqual((await db.query('SELECT id FROM public.correcciones_sesion')).rows, []);
-  console.log('PASS: cancelación, sesiones, correcciones, historial, ajustes, reintentos y permisos');
+  assert.deepEqual((await db.query('SELECT sesion_id FROM public.anulaciones_sesion')).rows, []);
+  console.log('PASS: cancelación, sesiones, correcciones, anulaciones, ajustes, reintentos y permisos');
 } finally {
   await db.close();
 }
